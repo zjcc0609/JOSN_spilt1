@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JSON 字段智能拆分工具</title>
+    
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- 引入 React 和 ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    
+    <!-- 引入 Babel 用于在浏览器中解析 JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- 引入 PapaParse (CSV解析) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+    
+    <!-- 引入 SheetJS (Excel导出) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+    <style>
+        /* 自定义滚动条样式 */
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        
+        .animate-in { animation: fadeIn 0.5s ease-out forwards; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        // --- 图标组件 (Inline SVGs) ---
+        const UploadIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>;
+        const FileTextIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>;
+        const ArrowRightIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>;
+        const DownloadIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>;
+        const RefreshCwIcon = ({ className }) => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>;
+        const SettingsIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.09a2 2 0 0 1-1-1.74v-.47a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.39a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>;
+        const AlertCircleIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></svg>;
+        const CheckCircle2Icon = () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>;
+        const XIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>;
+        const FileSpreadsheetIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><path d="M8 13h2"/><path d="M8 17h2"/><path d="M14 13h2"/><path d="M14 17h2"/></svg>;
+
+
+        function App() {
+          const [file, setFile] = useState(null);
+          const [csvData, setCsvData] = useState([]);
+          const [headers, setHeaders] = useState([]);
+          const [selectedColumn, setSelectedColumn] = useState('');
+          const [processedData, setProcessedData] = useState([]);
+          const [processedHeaders, setProcessedHeaders] = useState([]);
+          const [isProcessing, setIsProcessing] = useState(false);
+          const [error, setError] = useState('');
+          const [step, setStep] = useState(1); // 1: Upload, 2: Select Column, 3: Preview/Download
+
+          const handleFileUpload = (event) => {
+            const uploadedFile = event.target.files[0];
+            if (!uploadedFile) return;
+
+            if (uploadedFile.type !== "text/csv" && !uploadedFile.name.endsWith('.csv')) {
+              setError("请上传 CSV 格式的文件");
+              return;
+            }
+
+            setFile(uploadedFile);
+            setError('');
+            setIsProcessing(true);
+
+            // 使用全局 window.Papa
+            window.Papa.parse(uploadedFile, {
+              header: true,
+              skipEmptyLines: true,
+              complete: (results) => {
+                if (results.data && results.data.length > 0) {
+                  setCsvData(results.data);
+                  const fields = results.meta.fields || Object.keys(results.data[0]);
+                  setHeaders(fields);
+                  
+                  const likelyJsonCol = fields.find(header => {
+                    const sample = results.data[0][header];
+                    return typeof sample === 'string' && sample.trim().startsWith('{') && sample.trim().endsWith('}');
+                  });
+                  
+                  if (likelyJsonCol) {
+                    setSelectedColumn(likelyJsonCol);
+                  } else {
+                    setSelectedColumn(fields[0]);
+                  }
+                  
+                  setStep(2);
+                } else {
+                  setError("CSV 文件似乎是空的或格式不正确");
+                }
+                setIsProcessing(false);
+              },
+              error: (err) => {
+                setError(`解析错误: ${err.message}`);
+                setIsProcessing(false);
+              }
+            });
+          };
+
+          const handleProcess = () => {
+            if (!selectedColumn) return;
+            setIsProcessing(true);
+
+            setTimeout(() => {
+              try {
+                let allNewKeys = new Set();
+                const newRows = [];
+
+                // 扫描 Key
+                csvData.forEach(row => {
+                  const jsonStr = row[selectedColumn];
+                  try {
+                    if (jsonStr && (jsonStr.trim().startsWith('{') || jsonStr.trim().startsWith('['))) {
+                       const parsed = JSON.parse(jsonStr);
+                       if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+                         Object.keys(parsed).forEach(key => allNewKeys.add(key));
+                       }
+                    }
+                  } catch (e) {}
+                });
+
+                const sortedNewKeys = Array.from(allNewKeys).sort();
+
+                // 构建数据
+                csvData.forEach(row => {
+                  const newRow = { ...row };
+                  const jsonStr = row[selectedColumn];
+                  
+                  sortedNewKeys.forEach(key => {
+                    newRow[key] = "";
+                  });
+
+                  try {
+                    if (jsonStr) {
+                        const parsed = JSON.parse(jsonStr);
+                        if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+                            Object.entries(parsed).forEach(([key, value]) => {
+                                newRow[key] = (typeof value === 'object' && value !== null) 
+                                    ? JSON.stringify(value) 
+                                    : value;
+                            });
+                        }
+                    }
+                  } catch (e) {}
+
+                  delete newRow[selectedColumn];
+                  newRows.push(newRow);
+                });
+
+                const remainingHeaders = headers.filter(h => h !== selectedColumn);
+                const finalHeaders = [...remainingHeaders, ...sortedNewKeys];
+
+                setProcessedHeaders(finalHeaders);
+                setProcessedData(newRows);
+                setStep(3);
+              } catch (err) {
+                setError("处理过程中发生错误: " + err.message);
+              } finally {
+                setIsProcessing(false);
+              }
+            }, 100); 
+          };
+
+          const handleDownloadCSV = () => {
+            if (!processedData.length) return;
+            const exportData = window.Papa.unparse({
+              fields: processedHeaders,
+              data: processedData
+            });
+            const blob = new Blob(["\ufeff" + exportData], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement("a");
+            const url = URL.createObjectURL(blob);
+            link.setAttribute("href", url);
+            link.setAttribute("download", `splitted_data_${new Date().getTime()}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+          };
+
+          const handleDownloadExcel = () => {
+            // 使用全局 window.XLSX
+            if (!processedData.length || !window.XLSX) return;
+            const wb = window.XLSX.utils.book_new();
+            const ws = window.XLSX.utils.json_to_sheet(processedData, { header: processedHeaders });
+            window.XLSX.utils.book_append_sheet(wb, ws, "拆分结果");
+            window.XLSX.writeFile(wb, `splitted_data_${new Date().getTime()}.xlsx`);
+          };
+
+          const reset = () => {
+            setFile(null);
+            setCsvData([]);
+            setStep(1);
+            setProcessedData([]);
+            setError('');
+          };
+
+          return (
+            <div className="min-h-screen bg-slate-50 text-slate-800 font-sans p-4 md:p-8">
+              <div className="max-w-6xl mx-auto space-y-6">
+                
+                {/* Header */}
+                <div className="bg-white rounded-xl shadow-sm p-6 border border-slate-200 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                  <div>
+                    <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
+                      <SettingsIcon className="w-6 h-6 text-blue-600" />
+                      JSON 字段智能拆分器
+                    </h1>
+                    <p className="text-slate-500 mt-1">上传 CSV，选择包含 JSON 的列，自动将其展平为多列数据。</p>
+                  </div>
+                  {step > 1 && (
+                    <button 
+                      onClick={reset}
+                      className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+                    >
+                      <RefreshCwIcon className="w-4 h-4" />
+                      重新开始
+                    </button>
+                  )}
+                </div>
+
+                {/* Error Message */}
+                {error && (
+                  <div className="bg-red-50 text-red-700 p-4 rounded-lg flex items-center gap-3 border border-red-100">
+                    <AlertCircleIcon />
+                    <p>{error}</p>
+                    <button onClick={() => setError('')} className="ml-auto"><XIcon /></button>
+                  </div>
+                )}
+
+                {/* Main Content Area */}
+                <div className="grid gap-6">
+                  
+                  {/* Step 1: Upload */}
+                  {step === 1 && (
+                    <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-10 text-center transition-all animate-in">
+                      <div className="max-w-md mx-auto">
+                        <div className="w-20 h-20 bg-blue-50 rounded-full flex items-center justify-center mx-auto mb-6">
+                          <UploadIcon />
+                        </div>
+                        <h2 className="text-xl font-semibold mb-2">上传您的 CSV 文件</h2>
+                        <p className="text-slate-500 mb-8">支持包含 JSON 字符串列的标准 CSV 文件</p>
+                        
+                        <label className="relative block">
+                          <input 
+                            type="file" 
+                            accept=".csv"
+                            onChange={handleFileUpload}
+                            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
+                          />
+                          <div className="bg-blue-600 hover:bg-blue-700 text-white font-medium py-3 px-6 rounded-lg shadow-lg shadow-blue-600/20 transition-all transform hover:scale-105 cursor-pointer inline-flex items-center gap-2">
+                            <FileTextIcon />
+                            选择文件 (.csv)
+                          </div>
+                        </label>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Step 2: Configuration */}
+                  {step === 2 && (
+                    <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 animate-in">
+                      <h2 className="text-lg font-semibold mb-6 flex items-center gap-2 border-b border-slate-100 pb-4">
+                        <div className="w-6 h-6 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center text-sm">2</div>
+                        选择目标列
+                      </h2>
+                      
+                      <div className="max-w-xl mx-auto space-y-6">
+                        <div>
+                          <label className="block text-sm font-medium text-slate-700 mb-2">
+                            请确认哪一列包含需要拆分的 JSON 数据：
+                          </label>
+                          <select 
+                            value={selectedColumn}
+                            onChange={(e) => setSelectedColumn(e.target.value)}
+                            className="w-full p-3 border border-slate-300 rounded-lg bg-slate-50 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all text-base"
+                          >
+                            {headers.map(header => (
+                              <option key={header} value={header}>{header}</option>
+                            ))}
+                          </select>
+                          <p className="text-xs text-slate-500 mt-2 flex items-center gap-1">
+                             <CheckCircle2Icon /> 系统已自动选中看起来像 JSON 的列
+                          </p>
+                        </div>
+
+                        <div className="flex justify-center pt-4">
+                          <button 
+                            onClick={handleProcess}
+                            disabled={isProcessing}
+                            className="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 text-white font-medium py-3 px-10 rounded-lg shadow-lg shadow-blue-600/20 flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed transition-all transform hover:scale-105"
+                          >
+                            {isProcessing ? (
+                              <>
+                                <RefreshCwIcon className="w-4 h-4 animate-spin" />
+                                正在处理中...
+                              </>
+                            ) : (
+                              <>
+                                开始拆分
+                                <ArrowRightIcon />
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Step 3: Result Preview & Download */}
+                  {step === 3 && (
+                    <div className="space-y-6 animate-in">
+                      {/* Stats Card */}
+                      <div className="bg-green-50 border border-green-100 p-4 rounded-xl flex flex-col md:flex-row items-center justify-between gap-4">
+                        <div className="flex items-center gap-3 w-full md:w-auto">
+                          <div className="bg-green-100 p-2 rounded-full text-green-700">
+                            <CheckCircle2Icon />
+                          </div>
+                          <div>
+                            <h3 className="font-semibold text-green-800">处理完成</h3>
+                            <p className="text-sm text-green-700">
+                              共处理 <strong>{processedData.length}</strong> 行数据，
+                              拆分出 <strong>{processedHeaders.length - (headers.length - 1)}</strong> 个新字段。
+                            </p>
+                          </div>
+                        </div>
+                        
+                        <div className="flex gap-3 w-full md:w-auto">
+                          <button 
+                            onClick={handleDownloadCSV}
+                            className="flex-1 md:flex-none bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-medium py-2 px-4 rounded-lg shadow-sm flex items-center justify-center gap-2 transition-all"
+                          >
+                            <FileTextIcon />
+                            下载 CSV
+                          </button>
+                          <button 
+                            onClick={handleDownloadExcel}
+                            className="flex-1 md:flex-none bg-green-600 hover:bg-green-700 text-white font-medium py-2 px-6 rounded-lg shadow-md flex items-center justify-center gap-2 transition-all"
+                          >
+                            <FileSpreadsheetIcon />
+                            下载 Excel (.xlsx)
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Data Table */}
+                      <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                        <div className="p-4 border-b border-slate-200 flex justify-between items-center bg-slate-50">
+                          <h3 className="font-semibold text-slate-700">数据预览 (前 50 行)</h3>
+                        </div>
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-sm text-left">
+                            <thead className="text-xs text-slate-500 uppercase bg-slate-50 border-b border-slate-200">
+                              <tr>
+                                {processedHeaders.map((header) => (
+                                  <th key={header} className={`px-6 py-3 font-medium whitespace-nowrap ${header === selectedColumn ? 'bg-yellow-50 text-yellow-700' : ''}`}>
+                                    {header}
+                                  </th>
+                                ))}
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                              {processedData.slice(0, 50).map((row, index) => (
+                                <tr key={index} className="hover:bg-slate-50 transition-colors">
+                                  {processedHeaders.map((header) => (
+                                    <td key={`${index}-${header}`} className="px-6 py-3 whitespace-nowrap max-w-xs overflow-hidden text-ellipsis text-slate-600">
+                                      {row[header]}
+                                    </td>
+                                  ))}
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                        {processedData.length > 50 && (
+                          <div className="p-3 text-center text-xs text-slate-400 border-t border-slate-100">
+                            仅显示前 50 行预览，完整数据请下载查看
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                </div>
+              </div>
+            </div>
+          );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
